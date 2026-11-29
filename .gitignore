@@ -1,0 +1,12 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+plan.txt
+crash.log
+local_override.tf
+*_override.tf
+.terraform.tfstate.lock.info
+*.auto.tfvars
+.env
