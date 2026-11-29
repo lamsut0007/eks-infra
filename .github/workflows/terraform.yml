@@ -104,6 +104,7 @@ jobs:
       - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: 1.17.1
+          terraform_wrapper: false
 
       - uses: aws-actions/configure-aws-credentials@v6
         with:
@@ -121,7 +122,8 @@ jobs:
         run: terraform apply -input=false -auto-approve
 
       - name: Summary
-        run: terraform output -json app | jq -r '"App: \(.url)"' >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          echo "App: $(terraform output -json app | jq -r .url)" >> "$GITHUB_STEP_SUMMARY"
 
   destroy:
     name: Destroy
