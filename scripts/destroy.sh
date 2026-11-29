@@ -7,6 +7,7 @@ cd "$(dirname "$0")/.."
 
 CLUSTER="${CLUSTER_NAME:-eks-production}"
 REGION="${AWS_REGION:-ap-southeast-1}"
+ROOT_DOMAIN="${ROOT_DOMAIN:-viutils.com}"
 
 log() { echo "==> $*"; }
 
@@ -69,6 +70,38 @@ ids=$(aws ec2 describe-instances --region "$REGION" \
 if [[ -n "$ids" ]]; then
   aws ec2 terminate-instances --region "$REGION" --instance-ids $ids >/dev/null
   aws ec2 wait instance-terminated --region "$REGION" --instance-ids $ids
+fi
+
+# external-dns may have died before deleting its records. Best effort, never blocks the destroy
+clean_cloudflare() {
+  local zone_id owned txt name id
+  cf() { curl -sf -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "https://api.cloudflare.com/client/v4/$1" "${@:2}"; }
+
+  zone_id=$(cf "zones?name=${ROOT_DOMAIN}" | jq -r '.result[0].id // empty')
+  [[ -n "$zone_id" ]] || return 0
+
+  owned=$(cf "zones/${zone_id}/dns_records?type=TXT&per_page=500" \
+    | jq -r --arg o "external-dns/owner=${CLUSTER}" '.result[] | select(.content | contains($o)) | .name' | sort -u)
+
+  for txt in $owned; do
+    # Registry TXT is <type>-<name>, e.g. cname-eks.viutils.com for eks.viutils.com
+    case "$txt" in
+      a-*) name="${txt#a-}" ;;
+      aaaa-*) name="${txt#aaaa-}" ;;
+      cname-*) name="${txt#cname-}" ;;
+      *) name="$txt" ;;
+    esac
+    for id in $(cf "zones/${zone_id}/dns_records?name=${name}" | jq -r '.result[].id') \
+              $(cf "zones/${zone_id}/dns_records?name=${txt}&type=TXT" | jq -r '.result[].id'); do
+      log "delete Cloudflare record ${id} (${name})"
+      cf "zones/${zone_id}/dns_records/${id}" -X DELETE >/dev/null
+    done
+  done
+}
+
+if [[ -n "${CLOUDFLARE_API_TOKEN:-}" ]]; then
+  log "Clean leftover Cloudflare records owned by ${CLUSTER}"
+  clean_cloudflare || log "Cloudflare cleanup failed, check the zone by hand"
 fi
 
 log "Clean leftover controller security groups"
