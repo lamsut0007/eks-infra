@@ -114,7 +114,11 @@ data "aws_iam_policy_document" "github_trust" {
     condition {
       test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = [for s in each.value.subjects : "repo:${var.github_owner}/${each.value.repo}:${s}"]
+      # New repos send the immutable form repo:owner@<id>/repo@<id>:..., older ones repo:owner/repo:...
+      values = flatten([for s in each.value.subjects : [
+        "repo:${var.github_owner}/${each.value.repo}:${s}",
+        "repo:${var.github_owner}@*/${each.value.repo}@*:${s}",
+      ]])
     }
   }
 }
