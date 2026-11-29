@@ -5,13 +5,14 @@ Terraform for the `eks-production` EKS cluster in `ap-southeast-1`. Serves https
 Terraform only builds the AWS side and installs Argo CD. Addons and apps are synced from [eks-gitops](https://github.com/lamsut0007/eks-gitops), app code is in [eks-app](https://github.com/lamsut0007/eks-app).
 
 ### What it creates
-- VPC over 3 AZs, private subnets for nodes (/20 each), DB subnets, single NAT gateway.
-- EKS 1.37, API auth mode, managed addons (vpc-cni with prefix delegation, CoreDNS, kube-proxy, Pod Identity agent, metrics-server).
-- System node group on spot for controllers. App nodes come from Karpenter.
+- VPC over 3 AZs, private subnets for nodes (/20 each), DB subnets, single NAT gateway, flow logs.
+- EKS 1.37, API auth mode, KMS envelope encryption for Secrets, standard support only (auto-upgrades instead of extended support).
+- Managed addons: vpc-cni with prefix delegation (110 pods per node), CoreDNS, kube-proxy, Pod Identity agent, metrics-server.
+- System node group on demand for controllers, AMI pinned. App nodes come from Karpenter.
 - Karpenter IAM, interruption queue and EventBridge rules.
 - ECR repos `eks-app/web`, `eks-app/api`, immutable tags.
-- RDS PostgreSQL 18, password managed by RDS in Secrets Manager.
-- S3 bucket for uploads (presigned URLs), SQS queue with DLQ.
+- RDS PostgreSQL 18, password managed by RDS in Secrets Manager, 7 day backups, Performance Insights.
+- S3 bucket for uploads (presigned URLs, TLS only), SQS queue with DLQ.
 - Pod Identity roles: AWS LB Controller, External Secrets, and one role per app ServiceAccount (`api`, `worker`).
 - Cloudflare API token in Secrets Manager, synced into the cluster by ESO.
 - ACM cert with Cloudflare DNS validation, only when `ingress_controller = "alb"`.
@@ -48,6 +49,10 @@ Terraform only builds the AWS side and installs Argo CD. Addons and apps are syn
 | `ingress_controller` | `traefik` | `traefik`: Gateway API, NLB, Let's Encrypt. `alb`: Ingress on a shared ALB, ACM |
 | `enable_karpenter` | `true` | `false` runs apps on the system node group |
 | `enable_database` | `true` | `false` drops RDS, api falls back to in-memory |
+| `database` | `{}` | `multi_az`, `deletion_protection`, `skip_final_snapshot`, `backup_retention`, `instance_class`. Defaults suit teardown |
+| `system_node_group` | 2 × t3.medium on demand | |
+| `node_ami_release_version` | `1.37.1-20261119` | Bump together with `nodePool.amiAlias` in eks-gitops |
+| `endpoint_public_access_cidrs` | `0.0.0.0/0` | Narrow it when CI runs from fixed IPs |
 
 ### CI/CD
 `.github/workflows/terraform.yml`
@@ -57,7 +62,7 @@ Terraform only builds the AWS side and installs Argo CD. Addons and apps are syn
   - `apply` builds or updates everything.
   - `destroy` tears everything down. Type `eks-production` in the confirm box.
 
-`destroy` deletes the apps and Traefik through Argo CD first, waits for the NLB/ALB and DNS records to go, removes Karpenter nodes, then runs `terraform destroy`. Without that order the VPC delete hangs on leftover ENIs and security groups. The bootstrap stack (state bucket, roles) is kept, it costs nothing.
+`destroy` deletes the apps and Traefik through Argo CD first, waits for the NLB/ALB and DNS records to go, removes Karpenter nodes, sweeps anything left (load balancers, instances, security groups, Cloudflare records owned by this cluster), then runs `terraform destroy`. Without that order the VPC delete hangs on leftover ENIs and security groups. The bootstrap stack (state bucket, roles) is kept, it costs nothing, and the state bucket has `prevent_destroy`.
 
 AWS access is GitHub OIDC, no access keys in GitHub.
 
@@ -95,4 +100,4 @@ aws eks update-kubeconfig --name eks-production --region ap-southeast-1
 ```
 
 ### Cost
-Roughly $5/day while running (EKS control plane, NAT, NLB, RDS micro, 2-3 spot nodes). Run `destroy` when not needed.
+Roughly $8-9/day while running (EKS control plane, NAT, NLB, RDS micro, 2 on-demand system nodes, 1-2 spot app nodes). Run `destroy` when not needed.
