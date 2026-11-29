@@ -34,6 +34,37 @@ locals {
 ### State Bucket ###
 resource "aws_s3_bucket" "tfstate" {
   bucket = local.state_bucket
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+data "aws_iam_policy_document" "tfstate_tls_only" {
+  statement {
+    sid       = "DenyInsecureTransport"
+    effect    = "Deny"
+    actions   = ["s3:*"]
+    resources = [aws_s3_bucket.tfstate.arn, "${aws_s3_bucket.tfstate.arn}/*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "tfstate" {
+  bucket = aws_s3_bucket.tfstate.id
+  policy = data.aws_iam_policy_document.tfstate_tls_only.json
+
+  depends_on = [aws_s3_bucket_public_access_block.tfstate]
 }
 
 resource "aws_s3_bucket_versioning" "tfstate" {
