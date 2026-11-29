@@ -14,6 +14,14 @@ variable "private_subnet_ids" {
   type = list(string)
 }
 
+variable "node_ami_release_version" {
+  type = string
+}
+
+variable "endpoint_public_access_cidrs" {
+  type = list(string)
+}
+
 variable "cluster_admin_arns" {
   type    = list(string)
   default = []

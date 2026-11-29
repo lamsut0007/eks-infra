@@ -25,6 +25,9 @@ module "eks" {
   cluster_admin_arns = var.cluster_admin_arns
   system_node_group  = var.system_node_group
   enable_karpenter   = var.enable_karpenter
+
+  node_ami_release_version     = var.node_ami_release_version
+  endpoint_public_access_cidrs = var.endpoint_public_access_cidrs
 }
 
 ### Registry ###
@@ -43,6 +46,7 @@ module "data" {
   node_security_group_id = module.eks.node_security_group_id
   db_subnet_group_name   = module.vpc.database_subnet_group_name
   enable_database        = var.enable_database
+  database               = var.database
   cors_allowed_origins   = ["https://${var.app_domain_name}", "http://localhost:3000"]
 }
 
@@ -80,6 +84,7 @@ module "argocd" {
       region    = var.region
       accountId = data.aws_caller_identity.current.account_id
       vpcId     = module.vpc.vpc_id
+      vpcCidr   = module.vpc.vpc_cidr
     }
     gitops = {
       repoURL  = var.gitops_repo_url

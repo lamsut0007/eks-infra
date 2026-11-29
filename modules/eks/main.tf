@@ -8,9 +8,14 @@ module "eks" {
   vpc_id     = var.vpc_id
   subnet_ids = var.private_subnet_ids
 
-  # CI runners have no fixed IP, access is still gated by IAM
-  endpoint_public_access  = true
-  endpoint_private_access = true
+  endpoint_public_access       = true
+  endpoint_private_access      = true
+  endpoint_public_access_cidrs = var.endpoint_public_access_cidrs
+
+  # Auto-upgrade at end of standard support instead of paying for extended support
+  upgrade_policy = {
+    support_type = "STANDARD"
+  }
 
   authentication_mode                      = "API"
   enable_cluster_creator_admin_permissions = true
@@ -52,9 +57,10 @@ module "eks" {
   # System pool for controllers, apps go to Karpenter nodes
   eks_managed_node_groups = {
     system = {
-      ami_type       = "AL2023_x86_64_STANDARD"
-      instance_types = var.system_node_group.instance_types
-      capacity_type  = var.system_node_group.capacity_type
+      ami_type            = "AL2023_x86_64_STANDARD"
+      ami_release_version = var.node_ami_release_version
+      instance_types      = var.system_node_group.instance_types
+      capacity_type       = var.system_node_group.capacity_type
 
       min_size     = var.system_node_group.min_size
       max_size     = var.system_node_group.max_size
@@ -63,6 +69,19 @@ module "eks" {
       labels = {
         "node-role/system" = "true"
       }
+
+      # Match vpc-cni prefix delegation, same value as the Karpenter EC2NodeClass
+      cloudinit_pre_nodeadm = [{
+        content_type = "application/node.eks.aws"
+        content      = <<-EOT
+          apiVersion: node.eks.aws/v1alpha1
+          kind: NodeConfig
+          spec:
+            kubelet:
+              config:
+                maxPods: 110
+        EOT
+      }]
     }
   }
 

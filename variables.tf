@@ -25,6 +25,18 @@ variable "cluster_admin_arns" {
   default     = []
 }
 
+variable "node_ami_release_version" {
+  description = "EKS optimized AL2023 release for the system node group, e.g. 1.37.1-20261119"
+  type        = string
+  default     = "1.37.1-20261119"
+}
+
+variable "endpoint_public_access_cidrs" {
+  description = "Who can reach the EKS API. CI runners have no fixed IP, so the default is open and IAM does the gating"
+  type        = list(string)
+  default     = ["0.0.0.0/0"]
+}
+
 variable "system_node_group" {
   type = object({
     instance_types = list(string)
@@ -34,8 +46,8 @@ variable "system_node_group" {
     desired_size   = number
   })
   default = {
-    instance_types = ["t3.medium", "t3a.medium"]
-    capacity_type  = "SPOT"
+    instance_types = ["t3.medium"]
+    capacity_type  = "ON_DEMAND"
     min_size       = 2
     max_size       = 4
     desired_size   = 2
@@ -62,6 +74,18 @@ variable "enable_karpenter" {
 variable "enable_database" {
   type    = bool
   default = true
+}
+
+variable "database" {
+  description = "Defaults favour teardown, flip protection and snapshots on for long-lived data"
+  type = object({
+    instance_class      = optional(string, "db.t4g.micro")
+    multi_az            = optional(bool, false)
+    deletion_protection = optional(bool, false)
+    skip_final_snapshot = optional(bool, true)
+    backup_retention    = optional(number, 7)
+  })
+  default = {}
 }
 
 ### DNS ###

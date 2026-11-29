@@ -32,7 +32,7 @@ resource "aws_db_instance" "this" {
   identifier     = var.name
   engine         = "postgres"
   engine_version = var.db_engine_version
-  instance_class = var.db_instance_class
+  instance_class = var.database.instance_class
 
   allocated_storage     = 20
   max_allocated_storage = 50
@@ -48,12 +48,19 @@ resource "aws_db_instance" "this" {
   db_subnet_group_name   = var.db_subnet_group_name
   vpc_security_group_ids = [aws_security_group.db[0].id]
   publicly_accessible    = false
-  multi_az               = var.db_multi_az
+  multi_az               = var.database.multi_az
 
-  backup_retention_period = 1
-  deletion_protection     = false
-  skip_final_snapshot     = true
-  apply_immediately       = true
+  backup_retention_period   = var.database.backup_retention
+  backup_window             = "18:00-19:00"
+  maintenance_window        = "sun:19:00-sun:20:00"
+  copy_tags_to_snapshot     = true
+  deletion_protection       = var.database.deletion_protection
+  skip_final_snapshot       = var.database.skip_final_snapshot
+  final_snapshot_identifier = "${var.name}-final"
+
+  performance_insights_enabled          = true
+  performance_insights_retention_period = 7
+  enabled_cloudwatch_logs_exports       = ["postgresql"]
 
   auto_minor_version_upgrade = true
 }
@@ -62,6 +69,41 @@ resource "aws_db_instance" "this" {
 resource "aws_s3_bucket" "uploads" {
   bucket        = "${var.name}-uploads-${local.suffix}"
   force_destroy = true
+}
+
+resource "aws_s3_bucket_ownership_controls" "uploads" {
+  bucket = aws_s3_bucket.uploads.id
+
+  rule {
+    object_ownership = "BucketOwnerEnforced"
+  }
+}
+
+data "aws_iam_policy_document" "uploads_tls_only" {
+  statement {
+    sid       = "DenyInsecureTransport"
+    effect    = "Deny"
+    actions   = ["s3:*"]
+    resources = [aws_s3_bucket.uploads.arn, "${aws_s3_bucket.uploads.arn}/*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "uploads" {
+  bucket = aws_s3_bucket.uploads.id
+  policy = data.aws_iam_policy_document.uploads_tls_only.json
+
+  depends_on = [aws_s3_bucket_public_access_block.uploads]
 }
 
 resource "aws_s3_bucket_public_access_block" "uploads" {
@@ -126,5 +168,15 @@ resource "aws_sqs_queue" "jobs" {
   redrive_policy = jsonencode({
     deadLetterTargetArn = aws_sqs_queue.jobs_dlq.arn
     maxReceiveCount     = 5
+  })
+}
+
+# Only the jobs queue may dead-letter into the DLQ
+resource "aws_sqs_queue_redrive_allow_policy" "jobs_dlq" {
+  queue_url = aws_sqs_queue.jobs_dlq.id
+
+  redrive_allow_policy = jsonencode({
+    redrivePermission = "byQueue"
+    sourceQueueArns   = [aws_sqs_queue.jobs.arn]
   })
 }

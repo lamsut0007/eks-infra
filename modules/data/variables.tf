@@ -24,9 +24,14 @@ variable "db_engine_version" {
   default = "18"
 }
 
-variable "db_instance_class" {
-  type    = string
-  default = "db.t4g.micro"
+variable "database" {
+  type = object({
+    instance_class      = string
+    multi_az            = bool
+    deletion_protection = bool
+    skip_final_snapshot = bool
+    backup_retention    = number
+  })
 }
 
 variable "db_name" {
@@ -34,10 +39,6 @@ variable "db_name" {
   default = "app"
 }
 
-variable "db_multi_az" {
-  type    = bool
-  default = false
-}
 
 variable "cors_allowed_origins" {
   type = list(string)
