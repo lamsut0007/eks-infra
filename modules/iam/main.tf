@@ -15,6 +15,7 @@ module "aws_lb_controller" {
   source  = "terraform-aws-modules/eks-pod-identity/aws"
   version = "~> 2.11"
 
+  use_name_prefix                 = false
   name                            = "${var.cluster_name}-aws-lb-controller"
   attach_aws_lb_controller_policy = true
 
@@ -31,6 +32,7 @@ module "external_secrets" {
   source  = "terraform-aws-modules/eks-pod-identity/aws"
   version = "~> 2.11"
 
+  use_name_prefix                       = false
   name                                  = "${var.cluster_name}-external-secrets"
   attach_external_secrets_policy        = true
   external_secrets_secrets_manager_arns = [aws_secretsmanager_secret.cloudflare.arn]
@@ -59,6 +61,7 @@ module "app_api" {
   source  = "terraform-aws-modules/eks-pod-identity/aws"
   version = "~> 2.11"
 
+  use_name_prefix      = false
   name                 = "${var.cluster_name}-app-api"
   attach_custom_policy = true
 
@@ -88,6 +91,7 @@ module "app_worker" {
   source  = "terraform-aws-modules/eks-pod-identity/aws"
   version = "~> 2.11"
 
+  use_name_prefix      = false
   name                 = "${var.cluster_name}-app-worker"
   attach_custom_policy = true
 
